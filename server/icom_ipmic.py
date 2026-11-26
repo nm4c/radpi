@@ -632,7 +632,11 @@ class MicLink:
             try:
                 reader, writer = await asyncio.wait_for(self._connect(), 5)
             except (OSError, asyncio.TimeoutError) as e:
-                log.info("mic %s: %s", self.mic_ip, str(e) or "no answer (timed out)")
+                hint = ""
+                if getattr(e, "errno", None) == 99:
+                    hint = (" (a connection to it from port 52001 already exists: another program, or an old one"
+                            f" still closing; see: ss -tanp | grep {self.mic_ip})")
+                log.info("mic %s: %s%s", self.mic_ip, str(e) or "no answer (timed out)", hint)
                 await asyncio.sleep(self.RETRY_S)
                 continue
             log.info("connected to mic %s", self.mic_ip)
@@ -676,6 +680,11 @@ class MicLink:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if hasattr(socket, "SO_REUSEPORT"):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            # Close with a reset, not the usual shutdown: the next connection has to use the same
+            # two addresses and ports (the mic only takes port 52001), and an old connection still
+            # shutting down (minutes, if the mic is unreachable) would block it ("Cannot assign
+            # requested address").
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
             sock.bind((self.local, self.src_port))
             sock.setblocking(False)
             await loop.sock_connect(sock, (self.mic_ip, self.mic_port))
