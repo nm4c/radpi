@@ -507,7 +507,9 @@ class Display:
         try:
             await asyncio.to_thread(self._open) if self.backend != "mock" else self._open()
         except Exception as e:
-            log.error("display: can't start it (%s). Is SPI on (dtparam=spi=on)?", e)
+            log.error("display: can't start it (%s). SPI has to be on without taking GPIO 9, which the "
+                      "display uses: dtoverlay=spi0-2cs,no_miso in /boot/firmware/config.txt (not dtparam=spi=on), "
+                      "then reboot", e)
             return
         log.info("display ready (%s)", "mock" if self.backend == "mock" else "Display HAT Mini")
         while True:

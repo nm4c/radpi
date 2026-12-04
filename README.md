@@ -431,7 +431,8 @@ Before fitting it:
   and 22, which are PTT, the SA818's power-down and its power level. RadPi never drives them for
   the display, but at boot, before the server sets them, the LED can pull the PTT line partway up.
 - Fit your HAT with a **stacking header** (2×20, long pins), then the display on top.
-- **Turn on SPI:** add `dtparam=spi=on` to `/boot/firmware/config.txt` and reboot.
+- **Turn on SPI:** add `dtoverlay=spi0-2cs,no_miso` to `/boot/firmware/config.txt` and reboot. Not
+  `dtparam=spi=on`: that gives GPIO 9 to SPI, and the display uses it for its data/command line.
 - On the SA818 HAT, keep the antenna off the SMA: the display's edge is a few mm from it. Run coax
   to an antenna away from the case.
 

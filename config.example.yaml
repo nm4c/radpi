@@ -105,7 +105,7 @@ audio:
   switch_mute_ms: 0         # mute listeners this long (e.g. 160) at each PTT press/release, if your radio clicks as it switches
 
 display:               # Pimoroni Display HAT Mini on top of the HAT (see README: take its RGB LED off,
-  enabled: false       # and add dtparam=spi=on to /boot/firmware/config.txt)
+  enabled: false       # and add dtoverlay=spi0-2cs,no_miso to /boot/firmware/config.txt; not dtparam=spi=on)
   sleep_s: 0           # backlight off after this many seconds of nothing happening (0 = always on)
   rotate: 180          # 0 if the picture is upside down
   buttons:             # channel_up, channel_down, page, backlight or none
