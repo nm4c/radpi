@@ -121,6 +121,7 @@ DEFAULTS = {
         "sleep_s": 0,               # backlight off after this long with nothing happening (0 = never)
         "buttons": {"a": "channel_up", "b": "channel_down", "x": "page", "y": "backlight"},
         "mock_file": None,          # gpio.backend mock: write each frame to this PNG instead
+        "led_removed": False,       # the RGB LED (GPIO 17/27/22) is off, or those header pins cut
     },
     "selcall": {
         "enabled": True,
@@ -357,8 +358,9 @@ def _check_display(cfg):
         raise SystemExit("config: display.rotate must be 0 or 180")
     if not 1_000_000 <= int(d["spi_hz"]) <= 62_500_000:
         raise SystemExit("config: display.spi_hz must be 1-62.5 MHz")
-    if radio & set(LED_PINS):
-        log.warning("display: take the Display HAT Mini's RGB LED off: it's on GPIO 17/27/22, which the radio uses")
+    if radio & set(LED_PINS) and not d.get("led_removed"):
+        log.warning("display: take the Display HAT Mini's RGB LED off: it's on GPIO 17/27/22, which the radio uses "
+                    "(then set display.led_removed: true)")
 
 
 def _merge(base, over):

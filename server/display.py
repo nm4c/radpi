@@ -229,6 +229,7 @@ class Display:
         self._sys = (0.0, {})                 # (when, system info): refreshed every few seconds
         self._wake = asyncio.Event()
         self._inputs = []
+        self._loop = None
         self.lcd = None
         self.light = None
         self.fonts = {k: _font(*v) for k, v in {
@@ -247,7 +248,7 @@ class Display:
         self.light = _claim(lambda: gpio_output(self.backend, PINS["backlight"], True, "LCD backlight"),
                             PINS["backlight"], "backlight")
         self.light.on()
-        loop = asyncio.get_running_loop()
+        loop = self._loop          # _open runs in a worker thread, which has no event loop of its own
         for key in ("a", "b", "x", "y"):
             if self.buttons[key] == "none":
                 continue
@@ -504,6 +505,7 @@ class Display:
     # ---- loop ----
 
     async def run(self):
+        self._loop = asyncio.get_running_loop()
         try:
             await asyncio.to_thread(self._open) if self.backend != "mock" else self._open()
         except Exception as e:
