@@ -121,6 +121,14 @@ def _uptime():
     return f"{d} d {h} h" if d else f"{h} h {s // 60} min"
 
 
+def _claim(make, pin, what):
+    """Claim a GPIO, saying which one if it can't be had (another driver or program has it)."""
+    try:
+        return make()
+    except Exception as e:
+        raise RuntimeError(f"GPIO {pin} ({what}): {e}; see what has it: gpioinfo | grep -w 'line *{pin}:'") from e
+
+
 # ---- the LCD ----------------------------------------------------------------------------------
 
 class ST7789:
@@ -133,7 +141,7 @@ class ST7789:
         self.spi.open(0, 1)                    # SPI0, CE1
         self.spi.mode = 0
         self.spi.max_speed_hz = int(cfg["spi_hz"])
-        self.dc = gpio_output(gpio_backend, PINS["dc"], True, "LCD DC")
+        self.dc = _claim(lambda: gpio_output(gpio_backend, PINS["dc"], True, "LCD DC"), PINS["dc"], "LCD data/command")
         self.flip = int(cfg["rotate"]) % 360 == 180
         self.chunk = 4096                      # spidev's default buffer size
         self._init()
@@ -236,13 +244,14 @@ class Display:
         from gpiozero import Button
         from .radio import gpio_output
         self.lcd = ST7789(self.cfg, self.backend)
-        self.light = gpio_output(self.backend, PINS["backlight"], True, "LCD backlight")
+        self.light = _claim(lambda: gpio_output(self.backend, PINS["backlight"], True, "LCD backlight"),
+                            PINS["backlight"], "backlight")
         self.light.on()
         loop = asyncio.get_running_loop()
         for key in ("a", "b", "x", "y"):
             if self.buttons[key] == "none":
                 continue
-            b = Button(PINS[key], pull_up=True, bounce_time=0.03)
+            b = _claim(lambda k=key: Button(PINS[k], pull_up=True, bounce_time=0.03), PINS[key], f"button {key.upper()}")
             b.when_pressed = lambda k=key: loop.call_soon_threadsafe(self._pressed, k)
             self._inputs.append(b)
 
