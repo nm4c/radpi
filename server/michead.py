@@ -180,6 +180,7 @@ class MicHead:
         self._light_until = 0.0
         self._shown = None        # (text, icons, led, light, audio flags) last sent
         self._spk = False         # sending speaker audio
+        self._lvl = None          # (what, peak, since) for the over being played, for the log
         # proxy: the radio's latest frames, replayed to the mic when it (re)connects
         self._caches = {}         # per radio (index): its latest frames, replayed to the mic
         self._screens = {}
@@ -429,7 +430,13 @@ class MicHead:
         else:
             src = pcm if self._speaker_on() else None
         want = src is not None
+        kind = "shared transmission" if owner is not None else "received audio"
         if want != self._spk:
+            if self._spk and self._lvl:   # one over played to the mic: how loud it went out
+                k, peak, t0 = self._lvl
+                log.info("%s speaker: %s, peak %.1f dBFS over %.1f s (radio-to-mic level is about -30 dBFS)",
+                         self.op.name, k, 20 * np.log10(max(peak, 1e-6)), time.monotonic() - t0)
+            self._lvl = (kind, 0.0, time.monotonic()) if want else None
             self._spk = want
             self._rx8 = np.zeros(0, np.float32)
             self.down = Decimator(self.m)
@@ -442,6 +449,8 @@ class MicHead:
         g = self.rx_gain * (1.0 if self.proxy else self._vol_gain())
         x = self.down(np.frombuffer(src, "<i2").astype(np.float32) * (g / 32768))
         self._rx8 = np.concatenate([self._rx8, x])
+        if self._lvl and len(x):
+            self._lvl = (self._lvl[0], max(self._lvl[1], float(np.abs(x).max())), self._lvl[2])
         while len(self._rx8) >= FRAME:
             chunk, self._rx8 = self._rx8[:FRAME], self._rx8[FRAME:]
             self.link.send_audio((np.clip(chunk, -1, 1) * 32767).astype(">i2").tobytes())
