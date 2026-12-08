@@ -21,8 +21,10 @@ Two ways of working, depending on radio.type:
 """
 
 import asyncio
+import json
 import logging
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -102,6 +104,13 @@ class MicHeads:
         self.radio = server.radio
         self.proxy = cfg["radio"]["type"] == "icom"
         self.last_key = None      # the mic a key was last pressed on (whose audio a send call takes)
+        # each mic's speaker volume, by name, kept across reconnects and restarts
+        sf = Path(cfg["server"]["state_file"])
+        self._vol_file = sf.with_name(f"{sf.stem}-mics{sf.suffix}")
+        try:
+            self.volumes = {str(k): int(v) for k, v in json.loads(self._vol_file.read_text()).items()}
+        except (OSError, ValueError, AttributeError):
+            self.volumes = {}
         self.heads = [MicHead(cfg, server, m, MIC_CLIENT_ID - i, self)
                       for i, m in enumerate(mic_configs(cfg["mic_head"]))]
         if self.proxy:
@@ -110,6 +119,15 @@ class MicHeads:
                 r.mic.on_frame = (lambda *f, n=n: self._from_radio(n, *f))
             if hasattr(self.radio, "on_select"):
                 self.radio.on_select.append(self._on_select)
+
+    def save_volume(self, name, volume):
+        self.volumes[name] = volume
+        try:
+            tmp = self._vol_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.volumes))
+            tmp.replace(self._vol_file)
+        except OSError as e:
+            log.warning("could not save the mics' volumes: %s", e)
 
     def _from_radio(self, n, *frame_):
         for h in self.heads:
@@ -164,7 +182,9 @@ class MicHead:
         else:
             self.rx_gain = 1 / float(cfg["icom"]["rx_gain"]) if self.proxy else 1.0
         self.keys = {k: check_action(v) for k, v in (m["keys"] or {}).items()}
-        self.volume = int(m["volume"])
+        self.volume = max(0, min(10, int(group.volumes.get(m["name"], m["volume"]))))
+        # proxy: VOL +/- set this mic's own speaker volume (mic_head.volume_keys: mic), not the radio's
+        self.vol_keys_here = not self.proxy or str(m.get("volume_keys") or "mic") == "mic"
         self.up = Interpolator(self.m)
         self.down = Decimator(self.m)
         self._rx8 = np.zeros(0, np.float32)
@@ -314,6 +334,10 @@ class MicHead:
                         log.info("%s: %s", self.op.name, e)
                         self.flash("NO")
                 return
+            if name in ("volup", "voldn") and self.vol_keys_here:   # this mic's own volume
+                if down:
+                    self._set_volume(self.volume + (1 if name == "volup" else -1))
+                return
             if self.radio.stepping:      # RadPi is typing a channel: keep out of its way
                 return
             if not self.radio.link:
@@ -356,8 +380,7 @@ class MicHead:
         elif a == "channel_down":
             self._spawn(self.radio.step(-1))
         elif a in ("volume_up", "volume_down"):
-            self.volume = max(0, min(10, self.volume + (1 if a == "volume_up" else -1)))
-            self.flash(f"VOL {self.volume}")
+            self._set_volume(self.volume + (1 if a == "volume_up" else -1))
         elif a.startswith("selcall:"):
             if not self.server.sc["enabled"]:
                 self.flash("NO SEL")
@@ -446,7 +469,7 @@ class MicHead:
                 self._send_audio_flags()
         if not want:
             return
-        g = self.rx_gain * (1.0 if self.proxy else self._vol_gain())
+        g = self.rx_gain * (self._vol_gain() if self.vol_keys_here else 1.0)
         x = self.down(np.frombuffer(src, "<i2").astype(np.float32) * (g / 32768))
         self._rx8 = np.concatenate([self._rx8, x])
         if self._lvl and len(x):
@@ -469,6 +492,12 @@ class MicHead:
         else:
             level = (self.server.audio.rx_dbfs + 60) / 60
         return max(1, min(3, round(level * 3)))
+
+    def _set_volume(self, v):
+        self.volume = max(0, min(10, v))
+        self.group.save_volume(self.op.name, self.volume)
+        self.flash(f"VOL {self.volume}")
+        log.info("%s: speaker volume %d", self.op.name, self.volume)
 
     def _vol_gain(self):
         return 0.0 if self.volume <= 0 else 10 ** ((self.volume - 6) * 3 / 20)

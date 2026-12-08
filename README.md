@@ -498,13 +498,15 @@ RadPi can also play the radio for a real IC-F6330D mic (`mic_head:` in `config.y
 
 - **With `radio.type: icom`** RadPi sits between the radio and the mic, so both the mic and the
   web page work at once. The mic shows the radio's screen and its keys go to the radio as they
-  are. Its PTT is RadPi's PTT for an operator called "Mic": the page shows "Mic" on air, and the
-  audit log, the transmit time limit and one-at-a-time all apply. Program the radio's mic address
-  as the Pi's.
+  are, except VOL +/-, which set that mic's own speaker volume (shown as VOL 0-10, remembered for
+  that mic across reconnects; `mic_head.volume_keys: radio` sends them to the radio instead). Its
+  PTT is RadPi's PTT for an operator called "Mic": the page shows "Mic" on air, and the audit
+  log, the transmit time limit and one-at-a-time all apply. Program the radio's mic address as
+  the Pi's.
 - **With any other radio** the mic is a control head for RadPi: it shows the channel name, the
   LED is red while transmitting and green while the squelch is open, and the speaker plays what
   the radio hears. UP/DOWN change channel, the keypad types a channel number, VOL +/- set its
-  speaker volume, and `mic_head.keys` gives the other keys a channel step, a selcall or a clip.
+  speaker volume (remembered for that mic), and `mic_head.keys` gives the other keys a channel step, a selcall or a clip.
 
 The mic only answers the radio address it was programmed with, and the radio sends it its
 programming, so it's easiest to leave the mic alone and make the Pi look like the radio instead:
