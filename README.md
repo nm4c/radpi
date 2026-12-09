@@ -633,6 +633,11 @@ selcalls; clip uploads, plays, stops and deletes; recording start and stop; voic
 refused actions from listen accounts; password and account changes. Kept for
 `server.audit_days` (365). Read it with `sudo radpi-users log`.
 
+**Logging elsewhere.** `server.access_log: true` adds one journal line per HTTP request (client IP,
+request, status, browser), off by default. `syslog.host` sends the log to a remote syslog server
+too, over UDP or TCP, with the audit log as `audit: ...` lines (failed and blocked logins at
+warning level); see `syslog:` in `config.example.yaml`.
+
 **Passwords and sessions.**
 - Passwords are stored as scrypt hashes, never in plain text, and must be at least 8 characters.
 - "Keep me logged in" stores a random session token in the browser, never the password.

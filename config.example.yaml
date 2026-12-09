@@ -33,6 +33,22 @@ server:
   tls_key: null
   # Where the last known channel is remembered between restarts.
   state_file: state.json
+  # One journal line per HTTP request: client IP, request, status, size, referrer, browser, time.
+  # Off by default (every page load and reconnect adds lines); useful on a server open to the
+  # internet, to see scanners or feed fail2ban. Behind a reverse proxy the IP is the proxy's.
+  access_log: false
+
+# Send RadPi's log to a remote syslog server as well as the journal (rsyslog, syslog-ng, Graylog...).
+# Plain syslog (RFC 3164); sent from a background thread, so an unreachable server never holds up
+# the radio. Over TCP a lost connection is retried every 30 s; lines in between are dropped.
+syslog:
+  host: null               # e.g. 192.0.2.50 or logs.example.com; null = off
+  port: 514
+  protocol: udp            # udp or tcp
+  facility: local0         # local0-local7, daemon, user...
+  level: info              # debug, info, warning or error
+  audit: true              # the audit log too: logins, failed and blocked logins, PTT, channel
+                           # changes, account changes made with radpi-users... (as "audit: ..." lines)
 
 gpio:
   # gpiozero = real Raspberry Pi pins, mock = log only (for development on a laptop)

@@ -19,7 +19,7 @@ from aiohttp import WSMsgType, web
 
 from .audio import create_audio
 from .config import load
-from . import clips, rtc, selcall, tts, voicefx
+from . import clips, rtc, selcall, syslog, tts, voicefx
 from .auth import LoginLimiter, UserDB, AuthError, check_password, hash_password, verify_password
 from .eq import TxEq
 from .recorder import Recorder
@@ -106,6 +106,8 @@ class RemoteHead:
         self.radio = create_radio(cfg, self.broadcast_state)
         srv = cfg["server"]
         self.db = UserDB(srv["db_file"], srv["session_days"])
+        if cfg["syslog"]["host"] and cfg["syslog"]["audit"]:
+            self.db.on_log = syslog.audit_line
         self.limiter = LoginLimiter()
         self.pending = {}         # ip -> WebSocket connections not yet logged in
         self._tx = None           # the transmission in progress, for the audit log
@@ -1357,6 +1359,9 @@ def main():
 
     cfg = load(args.config)
     s = cfg["server"]
+    if s["access_log"]:
+        logging.getLogger("aiohttp.access").setLevel(logging.INFO)
+    sys_listener = syslog.start(cfg)
     if not (s["tls_cert"] and s["tls_key"]) and s["host"] not in ("127.0.0.1", "localhost", "::1"):
         log.warning("no TLS: passwords and audio cross the network unencrypted unless a proxy such as "
                     "'tailscale serve' adds HTTPS in front of this server")
@@ -1367,6 +1372,7 @@ def main():
 
     try:
         web.run_app(build_app(cfg), host=s["host"], port=int(s["port"]), ssl_context=ssl_ctx,
+                    access_log_format='%a "%r" %s %b "%{Referer}i" "%{User-Agent}i" %Tfs',
                     print=lambda *_: log.info("listening on %s://%s:%s",
                                               "https" if ssl_ctx else "http", s["host"], s["port"]))
     except PermissionError as e:
@@ -1379,3 +1385,6 @@ def main():
         if e.errno == 98:
             log.error("Port %s is already in use (is another copy of RadPi running?)", s["port"])
         raise
+    finally:
+        if sys_listener:
+            sys_listener.stop()   # send what's still queued

@@ -238,7 +238,14 @@ class UserDB:
 
     # ---- audit log -------------------------------------------------------------
 
+    on_log = None   # called with (event, user, ip, detail) after each entry (remote syslog)
+
     def log(self, event, user=None, ip=None, **detail):
+        if self.on_log:
+            try:
+                self.on_log(event, user, ip, detail)
+            except Exception:
+                pass
         self.db.execute("INSERT INTO audit (t, user, ip, event, detail) VALUES (?, ?, ?, ?, ?)",
                         (time.time(), user, ip, event, json.dumps(detail, separators=(",", ":")) if detail else None))
 

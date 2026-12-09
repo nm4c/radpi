@@ -27,6 +27,7 @@ import time
 
 from .auth import ROLES, AuthError, UserDB
 from .config import load
+from . import syslog
 
 
 def _ask_password(args):
@@ -73,6 +74,7 @@ def main(argv=None):
 
     cfg = load(args.config)
     db = UserDB(cfg["server"]["db_file"], cfg["server"]["session_days"])
+    db.on_log = lambda *entry: syslog.send_once(cfg, *entry)
     who = f"cli:{os.environ.get('RADIO_USERS_BY') or getpass.getuser()}"
     try:
         if args.cmd == "add":

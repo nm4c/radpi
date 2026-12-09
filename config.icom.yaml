@@ -24,6 +24,12 @@ server:
   state_file: state.json
   session_days: 30
   audit_days: 365
+  access_log: false        # true: one journal line per HTTP request (IP, request, status, browser)
+
+# syslog:                  # also send the log (and the audit log) to a remote syslog server
+#   host: 192.0.2.50
+#   port: 514
+#   protocol: udp          # or tcp
 
 icom:
   listen: 0.0.0.0          # where the radio connects: TCP 52001, RTP on UDP 50000

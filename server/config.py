@@ -26,6 +26,15 @@ DEFAULTS = {
         "allowed_origins": [],      # extra page origins allowed to open the WebSocket (e.g. a proxy's)
         "session_days": 30,         # "keep me logged in" lasts this long after last use
         "audit_days": 365,          # audit log entries older than this are deleted
+        "access_log": False,        # one journal line per HTTP request (IP, request, status, browser)
+    },
+    "syslog": {                     # also send the log to a remote syslog server (server/syslog.py)
+        "host": None,               # its name or address; null = off
+        "port": 514,
+        "protocol": "udp",          # udp or tcp
+        "facility": "local0",
+        "level": "info",            # debug, info, warning or error
+        "audit": True,              # the audit log too (logins, failed logins, PTT, channel changes...)
     },
     "gpio": {
         "backend": "gpiozero",
@@ -336,6 +345,22 @@ def _check_one_mic(m):
             raise SystemExit(f"config: mic_head.keys.{k}: the keypad types channel numbers")
 
 
+def _check_syslog(s):
+    import logging.handlers
+    if not s["host"]:
+        return
+    if str(s["protocol"]).lower() not in ("udp", "tcp"):
+        raise SystemExit("config: syslog.protocol must be udp or tcp")
+    s["protocol"] = str(s["protocol"]).lower()
+    if s["facility"] not in logging.handlers.SysLogHandler.facility_names:
+        raise SystemExit("config: syslog.facility must be a syslog facility name, e.g. local0 to local7, daemon or user")
+    if str(s["level"]).lower() not in ("debug", "info", "warning", "error"):
+        raise SystemExit("config: syslog.level must be debug, info, warning or error")
+    s["level"] = str(s["level"]).lower()
+    if not 1 <= int(s["port"]) <= 65535:
+        raise SystemExit("config: syslog.port must be 1-65535")
+
+
 def _check_display(cfg):
     d = cfg["display"]
     if not d["enabled"]:
@@ -472,6 +497,7 @@ def load(path):
             raise SystemExit(f"config: GPIO {sorted(clash)} used twice (gpio vs sa818 pins)")
 
     _check_display(cfg)
+    _check_syslog(cfg["syslog"])
     _check_selcall(cfg["selcall"])
     _check_clips(cfg["clips"], cfg["ptt"])
     _check_record(cfg["record"])
