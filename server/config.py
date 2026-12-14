@@ -66,7 +66,9 @@ DEFAULTS = {
         "local": "0.0.0.0",         # address to connect from: the mic only answers its programmed radio's
         "mic_gain": None,           # mic audio into RadPi (default: 4, or 1/icom.tx_gain with radio.type icom)
         "rx_gain": None,            # speaker audio to the mic (default: 1, or 1/icom.rx_gain with icom)
-        "volume": 6,                # starting speaker volume 0-10 for a mic RadPi hasn't seen (6 = as received)
+        "volume": 6,                # starting speaker volume 0-10 for a mic RadPi hasn't seen
+        "volume_min_db": -40,       # the speaker level at volume 1 (barely audible)
+        "volume_max_db": 0,         # ... and at 10 (as received); the steps between are equal in dB
         "volume_keys": "mic",       # radio.type icom: VOL +/- set each mic's own volume (mic), or go to the radio (radio)
         "keys": {                   # what the mic's keys do (not with radio.type icom: those go to the radio)
             "up": "channel_up", "down": "channel_down", "volup": "volume_up", "voldn": "volume_down",
@@ -332,6 +334,8 @@ def _check_one_mic(m):
             raise SystemExit(f"config: mic_head.{key} must be more than 0 and at most 20")
     if not 0 <= int(m["volume"]) <= 10:
         raise SystemExit("config: mic_head.volume must be 0-10")
+    if not float(m["volume_min_db"]) < float(m["volume_max_db"]):
+        raise SystemExit("config: mic_head.volume_min_db must be below volume_max_db")
     if str(m.get("volume_keys") or "mic") not in ("mic", "radio"):
         raise SystemExit("config: mic_head.volume_keys must be mic or radio")
     for k, a in (m["keys"] or {}).items():

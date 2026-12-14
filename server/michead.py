@@ -500,7 +500,11 @@ class MicHead:
         log.info("%s: speaker volume %d", self.op.name, self.volume)
 
     def _vol_gain(self):
-        return 0.0 if self.volume <= 0 else 10 ** ((self.volume - 6) * 3 / 20)
+        """0 = off; 1 = volume_min_db (barely audible) up to 10 = volume_max_db, in equal dB steps."""
+        if self.volume <= 0:
+            return 0.0
+        lo, hi = float(self.cfg.get("volume_min_db", -40)), float(self.cfg.get("volume_max_db", 0))
+        return 10 ** ((lo + (hi - lo) * (self.volume - 1) / 9) / 20)
 
     def _send_audio_flags(self):
         self.link.audio_flags(rx=self._spk, tx=self.radio.ptt_owner == self.op.id and self._ptt_held)

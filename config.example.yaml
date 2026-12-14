@@ -372,8 +372,10 @@ bot:
 # mic_head:
 #   mic_ip: 192.0.2.20    # the mic
 #   local: 0.0.0.0        # address to connect from (the mic's programmed radio address, if the Pi has it)
-#   volume: 6             # speaker volume 0-10 for a mic RadPi hasn't seen yet (6 = as received); VOL +/-
+#   volume: 6             # speaker volume 0-10 for a mic RadPi hasn't seen yet; VOL +/-
 #                         # on each mic change its own, remembered by its name (state-mics.json)
+#   volume_min_db: -40    # level at volume 1 (barely audible); 10 = volume_max_db (0 = as received),
+#   volume_max_db: 0      # equal dB steps between (about 4.4 dB each with these); volume 0 = off
 #   volume_keys: mic      # radio.type icom: mic = VOL +/- set the mic's own volume; radio = they go to the radio
 #   mic_gain: 4.0         # mic audio into RadPi (default 1/icom.tx_gain with radio.type icom)
 #   rx_gain: 1.0          # speaker audio to the mic (default 1/icom.rx_gain with radio.type icom)
