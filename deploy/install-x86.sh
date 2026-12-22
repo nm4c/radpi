@@ -132,8 +132,10 @@ port="$(cd "$DEST" && sudo -u radio "$DEST/.venv/bin/python" -c \
 rtc="$(cd "$DEST" && sudo -u radio "$DEST/.venv/bin/python" -c \
   'from server import config, rtc; r = rtc.parse_ports(config.load("config.yaml")["webrtc"].get("udp_ports")); print(f"{r[0]}-{r[-1]}" if r else "")' 2>/dev/null || true)"
 if systemctl is-active -q firewalld 2>/dev/null; then
-  for p in 52001/tcp 50000/udp "$port/tcp" ${rtc:+$rtc/udp}; do firewall-cmd -q --permanent --add-port="$p"; done
-  firewall-cmd -q --reload
+  # now and permanently, without --reload: a reload would drop ports others opened only for now
+  for p in 52001/tcp 50000/udp "$port/tcp" ${rtc:+$rtc/udp}; do
+    firewall-cmd -q --add-port="$p"; firewall-cmd -q --permanent --add-port="$p"
+  done
   echo "   firewalld: opened 52001/tcp, 50000/udp (the radio), $port/tcp (the page)${rtc:+, $rtc/udp (WebRTC audio)}"
 elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
   ufw allow 52001/tcp >/dev/null; ufw allow 50000/udp >/dev/null; ufw allow "$port/tcp" >/dev/null
