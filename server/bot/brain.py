@@ -17,7 +17,7 @@ first {...} it finds; failing that, the whole answer is taken as the reply.
 
 Backends (bot.llm.backend):
   ollama  Ollama's /api/chat, which hailo-ollama on the AI HAT+ 2 also serves. Asks for JSON
-          output (format: json), which keeps small models on the rails.
+          output in the reply's exact shape (a JSON schema), which keeps small models on the rails.
   openai  any OpenAI-compatible /chat/completions: llama.cpp's server, vLLM, LM Studio, or a
           cloud API. url is the base (ending in /v1).
   mock    canned answers.
@@ -116,16 +116,41 @@ class OllamaLLM:
         self.cfg = cfg
         self.url = cfg["url"].rstrip("/") + "/api/chat"
 
+    # The answer's shape. Ollama turns it into a grammar that only allows a little whitespace
+    # between the parts; plain "json" allows any amount, and models can get stuck emitting blank
+    # lines until Ollama aborts ("token repeat limit reached").
+    SCHEMA = {"type": "object",
+              "properties": {"reply": {"type": "string"},
+                             "tone": {"type": "string", "enum": ["normal", "raised", "shout"]},
+                             "name": {"type": ["string", "null"]},
+                             "note": {"type": ["string", "null"]}},
+              "required": ["reply"]}
+
     async def chat(self, messages):
-        body = {"model": self.cfg["model"], "messages": messages, "stream": False, "format": "json",
-                "options": {"temperature": float(self.cfg["temperature"]), "num_predict": int(self.cfg["max_tokens"])}}
+        opts = {"temperature": float(self.cfg["temperature"]), "num_predict": int(self.cfg["max_tokens"]),
+                "repeat_penalty": 1.1}
+        # schema first; an older Ollama without schemas (HTTP 400) gets "json"; a reply that still
+        # ran away is asked for once more with no format at all (parse() copes with plain text)
+        formats = [self.SCHEMA, "json", None]
         timeout = aiohttp.ClientTimeout(total=float(self.cfg["timeout_s"]))
         async with aiohttp.ClientSession(timeout=timeout) as s:
-            async with s.post(self.url, json=body) as r:
-                if r.status != 200:
-                    raise RuntimeError(f"LLM server: HTTP {r.status} {(await r.text())[:200]}")
-                data = await r.json(content_type=None)
-        return (data.get("message") or {}).get("content", "")
+            i = 0
+            while True:
+                body = {"model": self.cfg["model"], "messages": messages, "stream": False, "options": opts}
+                if formats[i] is not None:
+                    body["format"] = formats[i]
+                async with s.post(self.url, json=body) as r:
+                    text = await r.text()
+                if r.status == 200:
+                    data = json.loads(text)
+                    return (data.get("message") or {}).get("content", "")
+                if r.status == 400 and i == 0:
+                    i = 1
+                elif "repeat" in text and i < 2:
+                    log.warning("LLM: the model got stuck repeating itself; asking again without the JSON format")
+                    i = 2
+                else:
+                    raise RuntimeError(f"LLM server: HTTP {r.status} {text[:200]}")
 
 
 class OpenAILLM:
